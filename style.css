@@ -265,7 +265,15 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   height: 30px;
   margin-top: 14px;
 }
+.bars { touch-action: pan-y; }
 .bar {
+  appearance: none;
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   border-radius: 2px;
   background: var(--empty);
   transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
@@ -275,7 +283,9 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .bar[data-s="degraded"] { background: var(--degraded); }
 .bar[data-s="down"] { background: var(--down); }
 .bar[data-s="maintenance"] { background: var(--maint); opacity: 0.7; }
-.bar:hover, .bar:focus-visible { transform: scaleY(1.12); opacity: 1; }
+.bar:hover, .bar:focus { transform: scaleY(1.12); opacity: 1; }
+.bar:focus { outline: none; box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text); }
+.bar:focus-visible { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3.5px var(--blue); }
 .bars-legend {
   display: flex;
   justify-content: space-between;

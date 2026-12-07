@@ -40,6 +40,7 @@
       allServices: "Alle Dienste",
       since: (t) => `seit ${t}`,
       daysAgo: (n) => `vor ${n} Tagen`,
+      daysLabel: (n) => `letzte ${n} Tage, Pfeiltasten wechseln den Tag`,
       today: "Heute",
       uptime: (p) => `${p} verfügbar`,
       noIncidents: "Keine Störungen in den letzten 90 Tagen.",
@@ -104,6 +105,7 @@
       allServices: "All services",
       since: (t) => `since ${t}`,
       daysAgo: (n) => `${n} days ago`,
+      daysLabel: (n) => `last ${n} days, arrow keys change the day`,
       today: "Today",
       uptime: (p) => `${p} uptime`,
       noIncidents: "No incidents in the last 90 days.",
@@ -323,6 +325,9 @@
 
   function renderGroups() {
     const root = $("groups");
+    // Keep the day that has focus (or was tapped) across re-renders.
+    const active = document.activeElement?.closest?.(".bar");
+    const keep = active ? `.bar[data-svc="${active.dataset.svc}"][data-day="${active.dataset.day}"]` : null;
     root.replaceChildren();
     const n = dayCount();
     for (const g of config.groups) {
@@ -333,14 +338,30 @@
         const stats = dayStats(s.id, n);
         const total = stats.reduce((a, d) => a + d.n, 0);
         const bad = stats.reduce((a, d) => a + d.down, 0);
-        const bars = el("div", { class: "bars", style: `--days:${n}`, role: "img", "aria-label": `${name(s.name)}: ${n} ${lang === "de" ? "Tage" : "days"}` });
-        for (const d of stats) {
+        const bars = el("div", { class: "bars", style: `--days:${n}`, role: "group", "aria-label": `${name(s.name)}: ${t().daysLabel(n)}` });
+        stats.forEach((d, i) => {
           const ds = !d.n ? null : d.down ? "down" : d.degraded ? "degraded" : d.maintenance ? "maintenance" : "up";
-          const bar = el("span", { class: "bar", "data-s": ds });
-          bar.addEventListener("mouseenter", () => showBarTip(bar, s, d, ds));
-          bar.addEventListener("mouseleave", hideTip);
+          const { date, line } = barText(s, d, ds);
+          // One tab stop per service; arrow keys move between the days.
+          const bar = el("button", { type: "button", class: "bar", "data-s": ds, "data-svc": s.id, "data-day": d.key, tabindex: i === stats.length - 1 ? "0" : "-1", "aria-label": `${date}: ${line}` });
+          bar.addEventListener("mouseenter", () => showTip(bar.getBoundingClientRect(), [el("b", { text: date }), el("br"), line]));
+          bar.addEventListener("mouseleave", restoreTip);
+          bar.addEventListener("focus", () => {
+            for (const b of bars.children) b.tabIndex = b === bar ? 0 : -1;
+            showTip(bar.getBoundingClientRect(), [el("b", { text: date }), el("br"), line]);
+          });
+          bar.addEventListener("blur", hideTip);
+          // A tap (or click) keeps the day's details open until focus moves on.
+          bar.addEventListener("click", () => { if (document.activeElement !== bar) bar.focus({ preventScroll: true }); else bar.dispatchEvent(new Event("focus")); });
           bars.append(bar);
-        }
+        });
+        bars.addEventListener("keydown", (e) => barKey(e, bars));
+        // Sliding a finger along the bars moves through the days.
+        bars.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "mouse" || !e.buttons) return;
+          const b = document.elementFromPoint(e.clientX, e.clientY)?.closest(".bar");
+          if (b && b.parentElement === bars && b !== document.activeElement) b.focus({ preventScroll: true });
+        });
         const checks = cur?.checks && typeof cur.checks === "object"
           ? el("ul", { class: "subchecks" }, Object.entries(cur.checks).map(([k, v]) => el("li", { "data-s": v, text: t().checks[k] || k })))
           : null;
@@ -372,6 +393,9 @@
       }
       root.append(el("section", { class: "group" }, el("h2", { text: name(g.name) }), card));
     }
+    const again = keep && root.querySelector(keep);
+    if (again) again.focus({ preventScroll: true });
+    else hideTip();
   }
   function chevron() {
     const c = svg("svg", { class: "chevron", width: "12", height: "12", viewBox: "0 0 12 12", "aria-hidden": "true" });
@@ -500,7 +524,7 @@
     tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
     tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 8)}px`;
   }
-  function showBarTip(bar, s, d, ds) {
+  function barText(s, d, ds) {
     const date = fmtDate(d.date, { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" });
     let line = t().noDataDay;
     if (ds) {
@@ -512,7 +536,23 @@
       line = parts.length ? parts.join(" · ") : t().dayUp;
       if (d.n) line += ` · ${fmtPct(1 - d.down / d.n)}`;
     }
-    showTip(bar.getBoundingClientRect(), [el("b", { text: date }), el("br"), line]);
+    return { date, line };
+  }
+  function barKey(e, bars) {
+    const list = [...bars.children];
+    const i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    if (e.key === "Escape") { hideTip(); return; }
+    const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: list.length - 1, PageUp: i - 7, PageDown: i + 7 }[e.key];
+    if (j === undefined) return;
+    e.preventDefault();
+    list[Math.min(Math.max(j, 0), list.length - 1)].focus();
+  }
+  // After the pointer leaves a bar, show the focused day again, if any.
+  function restoreTip() {
+    const f = document.activeElement;
+    if (f?.classList?.contains("bar")) f.dispatchEvent(new Event("focus"));
+    else hideTip();
   }
   function hideTip() { tip.hidden = true; }
   addEventListener("scroll", hideTip, { passive: true });
