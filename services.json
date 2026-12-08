@@ -77,6 +77,18 @@
           }
         },
         {
+          "id": "turn",
+          "name": {
+            "de": "Anrufe (TURN-Server)",
+            "en": "Calls (TURN server)"
+          },
+          "description": {
+            "de": "Verbindet Anrufe und Meetings hinter Firewalls",
+            "en": "Connects calls and meetings behind firewalls"
+          },
+          "url": "stun:turn.flowplan.org:3478"
+        },
+        {
           "id": "billing",
           "name": {
             "de": "Tarife und Abrechnung",

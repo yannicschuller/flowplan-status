@@ -17,6 +17,8 @@
 //
 //   node scripts/check.mjs [path/to/status.json]
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { createSocket } from "node:dgram";
+import { randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,7 +53,43 @@ const config = await readJson(resolve(root, "services.json"), null);
 const services = config.groups.flatMap((g) => g.services);
 const maintenance = (await readJson(resolve(root, "maintenance.json"), [])) || [];
 
+// A STUN/TURN server (calls): a STUN Binding Request over UDP, as browsers
+// send it before a call; healthy is a Binding Success Response with our
+// transaction id. Three packets a second apart, since UDP may drop one.
+function stunProbe(service) {
+  const [, host, port] = /^stun:([^:]+):(\d+)$/.exec(service.url) || [];
+  const started = performance.now();
+  const timeout = service.timeout || 6_000;
+  return new Promise((done) => {
+    const socket = createSocket("udp4");
+    const id = randomBytes(12);
+    // Type 0x0001 (Binding Request), length 0, magic cookie, transaction id.
+    const request = Buffer.concat([Buffer.from([0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xa4, 0x42]), id]);
+    let timer, resend;
+    const finish = (result) => {
+      clearTimeout(timer);
+      clearInterval(resend);
+      socket.close();
+      done(result);
+    };
+    const latency = () => Math.round(performance.now() - started);
+    socket.on("error", (err) => finish({ status: "down", latency: latency(), message: err.code || err.message }));
+    socket.on("message", (msg) => {
+      if (msg.length < 20 || !msg.subarray(8, 20).equals(id)) return;
+      const ms = latency();
+      if (msg.readUInt16BE(0) !== 0x0101) return finish({ status: "down", latency: ms, message: `STUN 0x${msg.readUInt16BE(0).toString(16)}` });
+      finish(ms > (service.slowMs || SLOW_MS) ? { status: "degraded", latency: ms, message: `Slow response (${ms} ms)` } : { status: "up", latency: ms });
+    });
+    if (!host) return finish({ status: "down", latency: 0, message: "Invalid stun: URL" });
+    const send = () => socket.send(request, Number(port), host);
+    send();
+    resend = setInterval(send, 1_000);
+    timer = setTimeout(() => finish({ status: "down", latency: latency(), message: "Timeout" }), timeout);
+  });
+}
+
 async function probe(service) {
+  if (service.url.startsWith("stun:")) return stunProbe(service);
   const started = performance.now();
   try {
     const res = await fetch(service.url, {

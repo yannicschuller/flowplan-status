@@ -2,12 +2,14 @@
 
 [![Status](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyannicschuller%2Fflowplan-status%2Fstatus-data%2Fbadge.json&cacheSeconds=300)](https://status.flowplan.org)
 
-Status page for all Flowplan services: the web app, API, MCP server, push relay, website, marketplace,
+Status page for all Flowplan services: the web app, API, MCP server, push relay, TURN server for calls, website, marketplace,
 translation tool, downloads and documentation. Live at https://status.flowplan.org
 
 ## How it works
 
 - `services.json` lists the services and what a healthy answer looks like.
+  A `stun:host:port` URL (the TURN server) is checked with a STUN Binding
+  Request over UDP instead of HTTP; it is healthy when the server answers.
 - `.github/workflows/check.yml` runs `scripts/check.mjs` every 5 minutes on
   GitHub Actions. Each failed check is retried once. A service that still
   fails (or answers slower than 4 s) in two checks in a row opens an incident,
