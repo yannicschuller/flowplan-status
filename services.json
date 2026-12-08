@@ -89,6 +89,21 @@
           "url": "stun:turn.flowplan.org:3478"
         },
         {
+          "id": "livekit",
+          "name": {
+            "de": "Anrufe (Medienserver)",
+            "en": "Calls (media server)"
+          },
+          "description": {
+            "de": "Große Anrufe und Webinare",
+            "en": "Large calls and webinars"
+          },
+          "url": "https://livekit.flowplan.org",
+          "expect": [
+            200
+          ]
+        },
+        {
           "id": "billing",
           "name": {
             "de": "Tarife und Abrechnung",
