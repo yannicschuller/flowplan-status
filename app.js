@@ -228,6 +228,7 @@
   let baseIcon = null;
   function setFavicon(state) {
     const link = document.querySelector('link[rel="icon"]');
+    if (!link) return; // a browser extension may have removed or replaced it
     baseIcon ||= link.href;
     if (!COLORS[state]) { link.href = baseIcon; return; }
     const dot = `<circle cx="25.5" cy="25.5" r="6.5" fill="${COLORS[state]}" stroke="#fcfbf8" stroke-width="2.5"/>`;
@@ -640,10 +641,10 @@
   function render() {
     applyLang();
     if (!config) return;
-    renderHero();
-    renderNotices();
-    renderGroups();
-    renderTimeline();
+    // Each part on its own: one that fails must not leave the others empty.
+    for (const part of [renderHero, renderNotices, renderGroups, renderTimeline]) {
+      try { part(); } catch (e) { console.error(e); }
+    }
   }
 
   async function load() {
