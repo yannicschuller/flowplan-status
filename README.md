@@ -25,6 +25,9 @@ translation tool, downloads and documentation. Live at https://status.flowplan.o
   on every run, so `main` stays clean).
 - The page (`index.html`, `app.js`, `style.css`) is static, has no build step
   and reads that file. Incidents appear automatically in the timeline.
+- `share-image.png` is the preview image messengers show for the page. It was drawn once
+  with the template of the other Flowplan sites (`lib/share-image.tsx`, for
+  example in flowplan-docs) and shows no state, so it is never out of date.
 
 ## Reliable 5-minute checks
 
