@@ -23,6 +23,7 @@
       ledeMaintenance: (n) => `${n} wird gerade gewartet und ist kurz eingeschränkt. Alles andere läuft normal.`,
       ledeNoData: "Die erste automatische Prüfung steht noch aus.",
       loadError: "Der Status konnte nicht geladen werden. Neuer Versuch in einer Minute.",
+      partError: "Dieser Teil konnte nicht angezeigt werden.",
       checked: (ago) => `Zuletzt geprüft ${ago}`,
       up: "Läuft",
       degraded: "Langsam",
@@ -88,6 +89,7 @@
       ledeMaintenance: (n) => `${n} is undergoing scheduled maintenance and may be briefly limited. Everything else is normal.`,
       ledeNoData: "The first automatic check has not run yet.",
       loadError: "The status could not be loaded. Trying again in a minute.",
+      partError: "This part could not be shown.",
       checked: (ago) => `Last checked ${ago}`,
       up: "Operational",
       degraded: "Slow",
@@ -642,8 +644,12 @@
     applyLang();
     if (!config) return;
     // Each part on its own: one that fails must not leave the others empty.
-    for (const part of [renderHero, renderNotices, renderGroups, renderTimeline]) {
-      try { part(); } catch (e) { console.error(e); }
+    // The reason is shown, so that a report says more than "it is empty".
+    for (const [part, box] of [[renderHero], [renderNotices], [renderGroups, "groups"], [renderTimeline, "timeline"]]) {
+      try { part(); } catch (e) {
+        console.error(e);
+        if (box) $(box).append(el(box === "timeline" ? "li" : "p", { class: "muted", text: `${t().partError} (${e?.message || e})` }));
+      }
     }
   }
 
