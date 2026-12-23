@@ -156,6 +156,13 @@
   let config = null, data = null, latency = null, maintenance = [], failed = false, shownDays = PAGE;
   const expanded = new Map(); // service id -> "24h" | "7d"
   const $ = (id) => document.getElementById(id);
+  // Only appendChild with real nodes: some browser extensions replace append()
+  // and replaceChildren() with versions that fail on plain text.
+  const add = (n, ...kids) => {
+    for (const k of kids.flat()) if (k != null && k !== false) n.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    return n;
+  };
+  const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -165,8 +172,7 @@
       else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
       else n.setAttribute(k, v);
     }
-    for (const k of kids.flat()) if (k != null && k !== false) n.append(k);
-    return n;
+    return add(n, ...kids);
   };
   const SVG = "http://www.w3.org/2000/svg";
   const svg = (tag, attrs = {}) => {
@@ -278,11 +284,11 @@
 
   function renderNotices() {
     const box = $("ongoing");
-    box.replaceChildren();
+    clear(box);
     const open = (data?.incidents || []).filter((i) => !i.end && serviceById(i.service) && !inMaint(i.service));
     for (const i of open) {
       const last = i.updates?.[i.updates.length - 1];
-      box.append(el("div", { class: "notice", "data-s": i.status },
+      add(box, el("div", { class: "notice", "data-s": i.status },
         el("strong", { text: `${name(serviceById(i.service).name)}: ${i.status === "down" ? t().outage : t().slow}` }),
         el("span", { text: `${t().since(fmtTime(new Date(i.start)))} · ${duration(Date.now() - new Date(i.start))}${i.lastMessage ? ` · ${cause(i.lastMessage)}` : ""}` }),
         last ? el("p", { class: "notice-update", text: last.text }) : null,
@@ -290,7 +296,7 @@
     }
     for (const m of [...activeMaint(), ...upcomingMaint()]) {
       const running = Date.parse(m.start) <= Date.now();
-      box.append(el("div", { class: "notice", "data-s": "maintenance" },
+      add(box, el("div", { class: "notice", "data-s": "maintenance" },
         el("strong", { text: `${running ? t().maintenance : t().maintTitle}: ${name(m.title)}` }),
         el("span", { text: `${maintSpan(m)} · ${maintScope(m)}` }),
         m.description ? el("p", { class: "notice-update", text: name(m.description) }) : null,
@@ -331,7 +337,7 @@
     // Keep the day that has focus (or was tapped) across re-renders.
     const active = document.activeElement?.closest?.(".bar");
     const keep = active ? `.bar[data-svc="${active.dataset.svc}"][data-day="${active.dataset.day}"]` : null;
-    root.replaceChildren();
+    clear(root);
     const n = dayCount();
     for (const g of config.groups) {
       const card = el("div", { class: "card" });
@@ -356,7 +362,7 @@
           bar.addEventListener("blur", hideTip);
           // A tap (or click) keeps the day's details open until focus moves on.
           bar.addEventListener("click", () => { if (document.activeElement !== bar) bar.focus({ preventScroll: true }); else bar.dispatchEvent(new Event("focus")); });
-          bars.append(bar);
+          add(bars, bar);
         });
         bars.addEventListener("keydown", (e) => barKey(e, bars));
         // Sliding a finger along the bars moves through the days.
@@ -392,9 +398,9 @@
           ),
           open ? renderLatency(s, panelId) : null,
         );
-        card.append(section);
+        add(card, section);
       }
-      root.append(el("section", { class: "group" }, el("h2", { text: name(g.name) }), card));
+      add(root, el("section", { class: "group" }, el("h2", { text: name(g.name) }), card));
     }
     const again = keep && root.querySelector(keep);
     if (again) again.focus({ preventScroll: true });
@@ -402,7 +408,7 @@
   }
   function chevron() {
     const c = svg("svg", { class: "chevron", width: "12", height: "12", viewBox: "0 0 12 12", "aria-hidden": "true" });
-    c.append(svg("path", { d: "M3 4.5 6 7.5 9 4.5", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    add(c, svg("path", { d: "M3 4.5 6 7.5 9 4.5", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }));
     return c;
   }
 
@@ -439,10 +445,10 @@
       })),
     );
     const head = el("div", { class: "latency-head" }, el("span", { class: "latency-title", text: t().responseTime }), tabs);
-    panel.append(head);
+    add(panel, head);
     const points = seriesFor(s.id, range);
-    if (!points) { panel.append(el("p", { class: "latency-empty", text: t().loading })); return panel; }
-    if (!points.length) { panel.append(el("p", { class: "latency-empty", text: t().noSamples })); return panel; }
+    if (!points) { add(panel, el("p", { class: "latency-empty", text: t().loading })); return panel; }
+    if (!points.length) { add(panel, el("p", { class: "latency-empty", text: t().noSamples })); return panel; }
 
     const span = range === "24h" ? 864e5 : 7 * 864e5;
     const t1 = Date.now(), t0 = t1 - span;
@@ -455,10 +461,10 @@
     const gap = range === "24h" ? 20 * 60000 : 3 * 3600000;
 
     const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "latency-svg", "aria-hidden": "true" });
-    chart.append(svg("line", { x1: 0, x2: W, y1: y(step / 2), y2: y(step / 2), class: "grid" }));
+    add(chart, svg("line", { x1: 0, x2: W, y1: y(step / 2), y2: y(step / 2), class: "grid" }));
     const bandW = Math.max(2, (range === "24h" ? 5 * 60000 : 3600000) / span * W);
     for (const p of points) {
-      if (p.fail || p.maint) chart.append(svg("rect", { x: x(p.t) - bandW / 2, y: 0, width: bandW, height: H, class: p.fail ? "band-fail" : "band-maint" }));
+      if (p.fail || p.maint) add(chart, svg("rect", { x: x(p.t) - bandW / 2, y: 0, width: bandW, height: H, class: p.fail ? "band-fail" : "band-maint" }));
     }
     let line = "", area = "", segStart = null, prev = null;
     const closeArea = () => { if (segStart != null) area += `L${x(prev.t).toFixed(1)},${H}L${segStart.toFixed(1)},${H}Z`; };
@@ -476,7 +482,7 @@
       prev = p;
     }
     closeArea();
-    chart.append(svg("path", { d: area, class: "area" }), svg("path", { d: line, class: "line" }));
+    add(chart, svg("path", { d: area, class: "area" }), svg("path", { d: line, class: "line" }));
 
     const cursor = el("div", { class: "latency-cursor", hidden: "" });
     const dot = el("div", { class: "latency-dot", hidden: "" });
@@ -505,12 +511,12 @@
     const hidePlot = () => { cursor.hidden = true; dot.hidden = true; hideTip(); };
     plot.addEventListener("pointermove", move);
     plot.addEventListener("pointerleave", hidePlot);
-    panel.append(plot);
+    add(panel, plot);
 
     const inRange = points.filter((p) => !p.fail && p.t >= t0);
     const avg = inRange.reduce((a, p) => a + p.ms, 0) / (inRange.length || 1);
     const peak = Math.max(0, ...points.filter((p) => p.t >= t0).map((p) => p.max ?? p.ms));
-    panel.append(el("div", { class: "bars-legend" },
+    add(panel, el("div", { class: "bars-legend" },
       el("span", { text: range === "24h" ? (lang === "de" ? "vor 24 Std." : "24 h ago") : t().daysAgo(7) }),
       el("span", { class: "uptime", text: inRange.length ? t().avgPeak(fmtMs(avg), fmtMs(peak)) : "" }),
       el("span", { text: lang === "de" ? "Jetzt" : "Now" }),
@@ -521,7 +527,8 @@
   // ---- tooltip ----------------------------------------------------------------
   const tip = $("tip");
   function showTip(r, content) {
-    tip.replaceChildren(...content);
+    clear(tip);
+    add(tip, ...content);
     tip.hidden = false;
     const w = tip.offsetWidth;
     tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
@@ -563,7 +570,7 @@
   // ---- timeline ----------------------------------------------------------
   function renderTimeline() {
     const root = $("timeline");
-    root.replaceChildren();
+    clear(root);
     const entries = [
       ...(data?.incidents || []).filter((i) => serviceById(i.service)).map((i) => ({ kind: "incident", start: i.start, status: i.status, i })),
       ...maintenance.filter((m) => Date.parse(m.start) <= Date.now()).map((m) => ({ kind: "maintenance", start: new Date(m.start).toISOString(), status: "maintenance", m })),
@@ -577,13 +584,13 @@
     const days = [...byDay.keys()].sort().reverse();
     if (!days.length) {
       const longEnough = Object.values(data?.days || {}).some((d) => Object.keys(d).length >= 90);
-      root.append(el("li", {}, el("p", { class: "t-empty", text: longEnough ? t().noIncidents : t().noIncidentsYet })));
+      add(root, el("li", {}, el("p", { class: "t-empty", text: longEnough ? t().noIncidents : t().noIncidentsYet })));
     }
     for (const k of days.slice(0, shownDays)) {
       const items = byDay.get(k).sort((a, b) => b.start.localeCompare(a.start));
       const worst = items.reduce((w, e) => (RANK[e.status] > RANK[w] ? e.status : w), "up");
       const [y, m, d] = k.split("-").map(Number);
-      root.append(el("li", { class: "t-day", "data-s": worst },
+      add(root, el("li", { class: "t-day", "data-s": worst },
         el("p", { class: "t-date", text: fmtDate(new Date(y, m - 1, d), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }),
         el("div", { class: "t-items" }, items.map((e) => (e.kind === "incident" ? renderIncident(e.i) : renderMaintenance(e.m)))),
       ));
@@ -648,7 +655,7 @@
     for (const [part, box] of [[renderHero], [renderNotices], [renderGroups, "groups"], [renderTimeline, "timeline"]]) {
       try { part(); } catch (e) {
         console.error(e);
-        if (box) $(box).append(el(box === "timeline" ? "li" : "p", { class: "muted", text: `${t().partError} (${e?.message || e})` }));
+        if (box) add($(box), el(box === "timeline" ? "li" : "p", { class: "muted", text: `${t().partError} (${e?.message || e})` }));
       }
     }
   }
